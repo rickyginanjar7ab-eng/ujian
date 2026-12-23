@@ -43,6 +43,7 @@ function _tipeDariKunci(k) {
 }
 
 
+const tanda = p => [p.status, p.event, p.pelanggaran].join("|");
 const ok = (x = {}) => ({ status: "success", ...x }), no = msg => ({ status: "error", msg });
 const semua = async n => (await getDocs(collection(db, n))).docs.map(d => ({ id: d.id, ...d.data() }));
 const banyak = async (list, f) => { for (let i = 0; i < list.length; i += 400) { const b = writeBatch(db); list.slice(i, i + 400).forEach(x => f(b, x)); await b.commit(); } };
@@ -149,8 +150,8 @@ export default {
   toggleAktifSesi: (id, aktif) => ubahSesi(id, l => l.map(s => s.id === id ? { ...s, aktif } : s)),
   async getLogAktivitas() {
     await pantauPeserta();
-    return [["Waktu","Nama","Kelas","ID","Event","NIS","Status"], ...peserta.filter(p => !p.sembunyi).map(p =>
-      [iso(p.waktu), p.nama, p.kelas, p.token, p.event || "LOGIN", p.nis, p.status === "selesai" ? "SELESAI" : "SEDANG UJIAN"])];
+    return [["Waktu","Nama","Kelas","ID","Event","NIS","Status"], ...peserta.filter(p => p.sembunyi !== tanda(p)).map(p =>
+      [iso(p.waktu), p.nama, p.kelas, p.token, p.event || "LOGIN", p.nis, p.status === "selesai" ? "SELESAI" : "SEDANG UJIAN", p.id])];
   },
   async resetStatusLogin(nis) {
     const l = (await semua("peserta")).filter(p => p.nis === nis && p.status !== "selesai");
@@ -158,8 +159,13 @@ export default {
     return ok({ msg: "Reset berhasil, siswa bisa login ulang." });
   },
   async hapusSemuaLog() {
-    await banyak(await semua("peserta"), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: true }));
+    await banyak(await semua("peserta"), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
     return "Log dibersihkan. Hasil ujian tetap tersimpan.";
+  },
+  async hapusLogPilihan(ids) {
+    const l = (await semua("peserta")).filter(p => ids.includes(p.id));
+    await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
+    return ok({ msg: l.length + " log dihapus. Hasil ujian tetap tersimpan." });
   },
   async getHasilLengkap() {
     const ujian = await rowsUjian(), kunci = Object.fromEntries((await semua("kunci")).map(k => [k.id, JSON.parse(k.isi)]));
