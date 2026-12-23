@@ -77,6 +77,23 @@ const api = {
 
 Object.assign(api, guru);
 
+// Pasang nama ujian dan logo sekolah dari pengaturan
+function terapkan(p) {
+  if (p.nama) {
+    window.namaUjian = document.title = p.nama;
+    const brand = document.querySelector(".navbar-brand");
+    brand.replaceChildren(brand.querySelector("img"), p.nama);
+  }
+  if (p.logo) document.querySelectorAll(".logo-navbar, .logo-sekolah, #instruction-overlay img").forEach(i => i.src = p.logo);
+}
+window.terapkanPengaturan = terapkan;
+terapkan(JSON.parse(localStorage.getItem("pengaturan") || "{}"));
+getDoc(doc(db, "pengaturan", "umum")).then(d => {
+  if (!d.exists()) return;
+  localStorage.setItem("pengaturan", JSON.stringify(d.data()));
+  terapkan(d.data());
+}).catch(console.error);
+
 const runner = (ok, err) => new Proxy({}, { get(_, nama) {
   if (nama === "withSuccessHandler") return f => runner(f, err);
   if (nama === "withFailureHandler") return f => runner(ok, f);

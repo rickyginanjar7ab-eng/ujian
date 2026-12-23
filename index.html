@@ -284,6 +284,14 @@
   <!-- DASHBOARD GURU -->
   <div id="admin-section" class="hidden shadow p-4 bg-white rounded">
     <h4 class="mb-4 text-primary border-bottom pb-2 fw-bold">DASHBOARD GURU</h4>
+    <details class="card p-3 mb-3">
+      <summary class="fw-bold">⚙️ Pengaturan Sekolah (logo &amp; nama ujian)</summary>
+      <label class="mt-2">Nama ujian sekolah</label>
+      <input type="text" id="set-nama" class="form-control mb-2" placeholder="cth: ASAS MTs Alwasilah 02">
+      <label>Logo sekolah (PNG/JPG, kosongkan jika tidak diganti)</label>
+      <input type="file" id="set-logo" accept="image/*" class="form-control mb-2">
+      <button onclick="simpanPengaturanSekolah()" class="btn btn-success fw-bold">💾 Simpan</button>
+    </details>
     <ul class="nav nav-pills mb-4 bg-light p-2 rounded flex-wrap gap-1">
       <li class="nav-item hidden"><button class="nav-link" id="btn-ujian"    onclick="switchTab('ujian')">📝 Buat Ujian</button></li>
       <li class="nav-item"><button class="nav-link"        id="btn-aktif"    onclick="switchTab('aktif')">🟢 Aktif Soal</button></li>
@@ -3067,7 +3075,7 @@ function lgToggleAlarm() {
 
 function lgTutupBanner() {
   _lgDaftar = []; lgGambarBanner();
-  document.title = 'ASAS MTs Alwasilah 02';
+  document.title = window.namaUjian || 'ASAS MTs Alwasilah 02';
 }
 function lgGambarBanner() {
   const el = document.getElementById('lg-banner'); if (!el) return;
@@ -3153,6 +3161,25 @@ window.muatLogTabel = function () {
   google.script.run.withSuccessHandler(d => { _dataLogAll = d || []; lgCek(_dataLogAll); renderLogTabel(); }).getLogAktivitas();
 };
 lgInit();
+
+async function simpanPengaturanSekolah() {
+  const p = {}, nama = document.getElementById('set-nama').value.trim(), file = document.getElementById('set-logo').files[0];
+  if (nama) p.nama = nama;
+  if (file) {
+    try {
+      const img = await createImageBitmap(file), s = Math.min(1, 300 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      p.logo = c.toDataURL('image/png');
+    } catch (e) { tampilNotif('❌', 'Gambar tidak bisa dibaca. Gunakan PNG atau JPG.'); return; }
+  }
+  if (!p.nama && !p.logo) { tampilNotif('⚠️', 'Isi nama ujian atau pilih logo.'); return; }
+  google.script.run.withSuccessHandler(() => {
+    terapkanPengaturan(p);
+    tampilNotif('✅', 'Pengaturan disimpan.');
+  }).simpanPengaturan(p);
+}
 
 function keluarkanManual(id) {
   const d = _dataLogAll.find(r => r[7] === id);

@@ -177,6 +177,7 @@ export default {
   },
   async editSiswa(d) { await updateDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); return ok(); },
   async hapusSatuSiswa(nis) { await deleteDoc(doc(db, "siswa", nis)); return ok(); },
+  async simpanPengaturan(p) { await setDoc(doc(db, "pengaturan", "umum"), p, { merge: true }); return ok(); },
   async getHasilLengkap() {
     const ujian = await rowsUjian(), kunci = Object.fromEntries((await semua("kunci")).map(k => [k.id, JSON.parse(k.isi)]));
     const hasil = (await semua("peserta")).filter(p => p.status === "selesai" && kunci[p.token]).map(p => {
