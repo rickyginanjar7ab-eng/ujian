@@ -127,7 +127,7 @@
       <img src="https://lh3.googleusercontent.com/d/1Xzv7MdSh7dONPEfAPOG_93rfY8j6spFg" class="logo-navbar">
       ASAS MTs Alwasilah 02
     </span>
-    <button class="btn btn-sm btn-outline-warning" onclick="location.href='admin.html'">Mode Guru</button>
+    <button class="btn btn-sm btn-outline-warning" onclick="bukaModalAdmin()">Mode Guru</button>
   </div>
 </nav>
 
@@ -143,6 +143,7 @@
   <div style="background:white;border-radius:14px;padding:28px 24px;width:90%;max-width:360px;box-shadow:0 8px 32px rgba(0,0,0,0.25);">
     <h5 class="fw-bold mb-1 text-center">🔐 Mode Guru</h5>
     <p class="text-muted text-center mb-3" style="font-size:0.85rem;">Masukkan password untuk mengakses dashboard guru</p>
+    <input type="email" id="input-email-admin" class="form-control mb-2" placeholder="Email Guru">
     <input type="password" id="input-pw-admin" class="form-control mb-3" placeholder="Password Guru"
       onkeydown="if(event.key==='Enter') cekPasswordAdmin()">
     <div class="d-flex gap-2">
@@ -284,7 +285,7 @@
   <div id="admin-section" class="hidden shadow p-4 bg-white rounded">
     <h4 class="mb-4 text-primary border-bottom pb-2 fw-bold">DASHBOARD GURU</h4>
     <ul class="nav nav-pills mb-4 bg-light p-2 rounded flex-wrap gap-1">
-      <li class="nav-item"><button class="nav-link active" id="btn-ujian"    onclick="switchTab('ujian')">📝 Buat Ujian</button></li>
+      <li class="nav-item hidden"><button class="nav-link" id="btn-ujian"    onclick="switchTab('ujian')">📝 Buat Ujian</button></li>
       <li class="nav-item"><button class="nav-link"        id="btn-aktif"    onclick="switchTab('aktif')">🟢 Aktif Soal</button></li>
       <li class="nav-item"><button class="nav-link"        id="btn-sesi"     onclick="switchTab('sesi')">📅 Sesi</button></li>
       <li class="nav-item"><button class="nav-link"        id="btn-siswa"    onclick="switchTab('siswa')">👥 Input Siswa</button></li>
@@ -2734,6 +2735,9 @@ function bankTerbitkan() {
 }
 
 bankInit();
+document.getElementById('content-bank').insertAdjacentHTML('beforeend',
+  '<div class="card p-3 mt-3"><b>Impor ujian lama</b><small>Pilih sekaligus: CSV BANK_SOAL, CSV UJIAN, dan semua file JSON dari folder UMBK_BANK_SOAL.</small>' +
+  '<input type="file" multiple accept=".csv,.json" class="form-control my-2" onchange="imporLama(this)"><div id="impor-info"></div></div>');
 
 // ════════════════════════════════════════════════════════════════
 //  TAHAP 2 — TAMPILAN SISWA (1 soal per layar, menjodohkan interaktif, acak)

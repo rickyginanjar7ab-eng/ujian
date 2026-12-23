@@ -1,6 +1,8 @@
 // Pengganti google.script.run: tampilan lama tetap, datanya dari Firestore
 import { auth, db, signInAnonymously, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "./firebase.js";
 
+import guru from "./guru.js";
+
 let ref = null;
 const simpan = data => ref ? updateDoc(ref, data) : Promise.reject(new Error("Silakan login ulang."));
 // Setelah halaman di-refresh, ambil lagi lokasi data siswa
@@ -22,6 +24,9 @@ const api = {
     if (now < u.mulai.toDate()) return gagal("UJIAN BELUM DIMULAI!");
     if (now > u.selesai.toDate()) return gagal("WAKTU UJIAN SUDAH HABIS!");
     if (!u.bagian) return gagal("Ujian ini belum punya soal Word.");
+    const sesi = u.sesi || [];
+    if (sesi.length && !sesi.some(x => x.aktif && x.nisList.split(",").includes(nis) && now >= new Date(x.mulai) && now <= new Date(x.selesai)))
+      return gagal("Anda tidak terdaftar pada sesi yang sedang berlangsung.");
     ref = doc(db, "peserta", token + "_" + nis);
     let draft = null;
     try {
@@ -31,6 +36,7 @@ const api = {
       if (e.code !== "permission-denied") throw e;
       const lama = await getDoc(ref).catch(() => null);
       if (!lama || lama.data().status !== "ujian") return gagal("Anda sudah login/selesai. Hubungi pengawas.");
+      if (lama.data().uid === "") await updateDoc(ref, { uid: user.uid });
       const d = lama.data(), jawaban = { 0: "" };
       (d.jawaban || []).forEach((j, i) => { if (j && j !== "-") jawaban[i + 1] = j; });
       const sisa = u.durasi * 60 - Math.floor((Date.now() - d.waktu.toMillis()) / 1000);
@@ -55,6 +61,8 @@ const api = {
     return { status: "success", nilai: "akan diumumkan guru" };
   }
 };
+
+Object.assign(api, guru);
 
 const runner = (ok, err) => new Proxy({}, { get(_, nama) {
   if (nama === "withSuccessHandler") return f => runner(f, err);
