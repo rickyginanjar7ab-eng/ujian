@@ -1552,8 +1552,8 @@ function validasiKunciUjian() {
       .withFailureHandler(function(err) {
         document.getElementById('tabel-sesi').innerHTML =
           `<tr><td colspan="9" class="text-center text-danger py-3 fw-bold">
-            ❌ Fungsi <code>getDataUntukSesi</code> tidak ditemukan di Apps Script.<br>
-            <small>Pastikan Code.gs sudah disimpan ulang dan di-Deploy ulang.<br>Error: ${err}</small>
+            ❌ Gagal memuat data sesi.<br>
+            <small>${err}</small>
           </td></tr>`;
       })
       .getDataUntukSesi();

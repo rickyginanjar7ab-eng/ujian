@@ -1,7 +1,7 @@
 // Pengganti google.script.run: tampilan lama tetap, datanya dari Firestore
 import { auth, db, signInAnonymously, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "./firebase.js";
 
-import guru from "./guru.js";
+import guru, { _hitungSkorDocx } from "./guru.js";
 
 let ref = null;
 const simpan = data => ref ? updateDoc(ref, data) : Promise.reject(new Error("Silakan login ulang."));
@@ -58,7 +58,16 @@ const api = {
     status: "dikeluarkan", event: "DIKELUARKAN (keluar tab)" }),
   async submitJawaban(p) {
     await simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran, status: "selesai", event: "SUBMIT" });
-    return { status: "success", nilai: "akan diumumkan guru" };
+    try {
+      // Kunci baru bisa dibaca setelah jawaban terkunci berstatus selesai
+      await setDoc(doc(db, "selesai", p.idUjian + "_" + auth.currentUser.uid), { token: p.idUjian, nis: String(p.nis) });
+      const k = JSON.parse((await getDoc(doc(db, "kunci", p.idUjian))).data().isi);
+      const h = _hitungSkorDocx(k, p.jawaban);
+      return { status: "success", nilai: (h.maks ? h.poin / h.maks * 100 : 0).toFixed(2) };
+    } catch (e) {
+      console.error(e);
+      return { status: "success", nilai: "belum bisa ditampilkan, tanyakan ke guru" };
+    }
   }
 };
 

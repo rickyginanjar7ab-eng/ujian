@@ -1,6 +1,10 @@
 // Fungsi Mode Guru: bentuk datanya sama dengan Code.gs lama
-import { auth, db, signInWithEmailAndPassword, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, onSnapshot, writeBatch, Timestamp } from "./firebase.js";
-function _hitungSkorDocx(kunci, jawabanArr) {
+import { auth as authSiswa, getAuth, getFirestore, signInWithEmailAndPassword, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, onSnapshot, writeBatch, Timestamp } from "./firebase.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+// Login guru dipisah dari login siswa agar tidak saling menimpa
+const appGuru = initializeApp(authSiswa.app.options, "guru");
+const auth = getAuth(appGuru), db = getFirestore(appGuru);
+export function _hitungSkorDocx(kunci, jawabanArr) {
   const ids = Object.keys(kunci);
   let poin = 0, maks = 0;
   ids.forEach(id => {
@@ -63,7 +67,8 @@ const rowsSiswa = async () => [["NIS","Nama","Kelas"], ...(await semua("siswa"))
 
 // Log realtime: hanya dokumen yang berubah yang dihitung sebagai baca
 let pantau, peserta = [];
-const pantauPeserta = () => pantau ||= new Promise((res, rej) => onSnapshot(collection(db, "peserta"), q => { peserta = q.docs.map(d => ({ id: d.id, ...d.data() })); res(); }, rej));
+const pantauPeserta = () => pantau ||= new Promise((res, rej) => onSnapshot(collection(db, "peserta"), q => { peserta = q.docs.map(d => ({ id: d.id, ...d.data() })); res(); setTimeout(() => window.muatLogTabel(), 0); },
+  e => { pantau = null; rej(e); }));
 
 async function ubahSesi(id, f) {
   const token = id.split("|")[0], u = await ambil("ujian", token);
