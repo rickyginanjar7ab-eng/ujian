@@ -1,0 +1,68 @@
+// Pengganti google.script.run: tampilan lama tetap, datanya dari Firestore
+import { auth, db, signInAnonymously, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "./firebase.js";
+
+let ref = null;
+const simpan = data => ref ? updateDoc(ref, data) : Promise.reject(new Error("Silakan login ulang."));
+// Setelah halaman di-refresh, ambil lagi lokasi data siswa
+auth.authStateReady().then(() => {
+  const s = JSON.parse(sessionStorage.getItem("sesiUjian") || "null");
+  if (s) ref = doc(db, "peserta", s.ujian.id + "_" + s.siswa.nis);
+});
+
+const api = {
+  async loginSiswa(nis, token) {
+    token = token.toUpperCase();
+    const gagal = msg => ({ status: "error", msg });
+    if (!nis || !token) return gagal("Isi NIS dan token.");
+    const { user } = await signInAnonymously(auth);
+    const [uj, sw] = await Promise.all([getDoc(doc(db, "ujian", token)), getDoc(doc(db, "siswa", nis))]);
+    if (!uj.exists()) return gagal("Token salah!");
+    if (!sw.exists()) return gagal("NIS tidak ditemukan!");
+    const u = uj.data(), s = sw.data(), now = new Date();
+    if (now < u.mulai.toDate()) return gagal("UJIAN BELUM DIMULAI!");
+    if (now > u.selesai.toDate()) return gagal("WAKTU UJIAN SUDAH HABIS!");
+    if (!u.bagian) return gagal("Ujian ini belum punya soal Word.");
+    ref = doc(db, "peserta", token + "_" + nis);
+    let draft = null;
+    try {
+      await setDoc(ref, { uid: user.uid, nis, token, nama: s.nama, kelas: s.kelas,
+        status: "ujian", jawaban: [], pelanggaran: 0, waktu: serverTimestamp() });
+    } catch (e) {
+      if (e.code !== "permission-denied") throw e;
+      const lama = await getDoc(ref).catch(() => null);
+      if (!lama || lama.data().status !== "ujian") return gagal("Anda sudah login/selesai. Hubungi pengawas.");
+      const d = lama.data(), jawaban = { 0: "" };
+      (d.jawaban || []).forEach((j, i) => { if (j && j !== "-") jawaban[i + 1] = j; });
+      const sisa = u.durasi * 60 - Math.floor((Date.now() - d.waktu.toMillis()) / 1000);
+      draft = { jawaban, pelanggaran: d.pelanggaran, sisaDetik: Math.max(1, sisa) };
+    }
+    return { status: "success", siswa: { nis, nama: s.nama, kelas: s.kelas }, draft,
+      ujian: { id: token, mapel: u.mapel, link: "", durasi: u.durasi,
+               jumlah: u.jumlah, pgk: u.pgk, bs: u.bs, mj: u.mj, mode: "DOCX" } };
+  },
+  async ambilSoalUjian(nis, token) {
+    await auth.authStateReady();
+    const n = (await getDoc(doc(db, "ujian", token))).data().bagian;
+    const isi = await Promise.all([...Array(n).keys()].map(i => getDoc(doc(db, "soal", token + "_" + i))));
+    return { status: "success", data: isi.map(d => d.data().isi).join("") };
+  },
+  simpanDraft: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran }),
+  catatLog: (nama, kelas, id, event) => simpan({ event }),
+  keluarkanSiswa: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran,
+    status: "dikeluarkan", event: "DIKELUARKAN (keluar tab)" }),
+  async submitJawaban(p) {
+    await simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran, status: "selesai", event: "SUBMIT" });
+    return { status: "success", nilai: "akan diumumkan guru" };
+  }
+};
+
+const runner = (ok, err) => new Proxy({}, { get(_, nama) {
+  if (nama === "withSuccessHandler") return f => runner(f, err);
+  if (nama === "withFailureHandler") return f => runner(ok, f);
+  return (...args) => {
+    const salah = err || (e => window.tampilNotif("❌", e.message));
+    if (!api[nama]) return salah(new Error("Fitur ini belum dipindahkan."));
+    api[nama](...args).then(r => ok && ok(r)).catch(salah);
+  };
+}});
+window.google = { script: { get run() { return runner(); } } };

@@ -17,15 +17,25 @@
   <div id="panel" class="d-none">
     <h6 class="fw-bold">1. Upload data siswa (CSV: NIS, Nama, Kelas)</h6>
     <input id="file" type="file" accept=".csv" class="form-control mb-4">
-    <h6 class="fw-bold">2. Buat ujian uji coba (berlaku 3 jam)</h6>
-    <input id="mapel" class="form-control mb-2" placeholder="Mata pelajaran">
-    <input id="token" class="form-control mb-2" placeholder="Token, mis. TK-COBA01">
-    <button id="buat" class="btn btn-danger w-100">Buat ujian</button>
+    <h6 class="fw-bold">2. Terbitkan soal dari Word</h6>
+    <label>Mata pelajaran</label><input id="bk-mapel" type="text" value="" class="form-control mb-2">
+    <label>Kelas target</label><input id="bk-kelas" type="text" value="" class="form-control mb-2">
+    <label>Waktu mulai</label><input id="bk-mulai" type="datetime-local" value="" class="form-control mb-2">
+    <label>Waktu selesai</label><input id="bk-selesai" type="datetime-local" value="" class="form-control mb-2">
+    <label>Durasi (menit)</label><input id="bk-durasi" type="number" value="90" class="form-control mb-2">
+    <input type="file" accept=".docx" class="form-control mb-2" onchange="bankBacaFile(event)">
+    <div id="bk-info" class="text-muted"></div>
+    <div id="bk-ringkas" class="my-2"></div><div id="bk-preview"></div>
+    <button id="bk-btn-terbit" onclick="bankTerbitkan()" class="btn btn-danger w-100 mb-4" disabled>3️⃣ TERBITKAN</button>
+    <h6 class="fw-bold">3. Unduh nilai</h6>
+    <input id="htoken" class="form-control mb-2" placeholder="Token ujian">
+    <button id="hasil" class="btn btn-success w-100">Unduh nilai (CSV)</button>
   </div>
   <div id="pesan" class="alert alert-info mt-3">Silakan login.</div>
 </div>
+<script src="./bank.js"></script>
 <script type="module">
-import { auth, db, signInWithEmailAndPassword, doc, getDoc, setDoc, writeBatch, Timestamp } from "./firebase.js";
+import { auth, db, signInWithEmailAndPassword, doc, getDoc, setDoc, writeBatch, Timestamp, collection, query, where, getDocs } from "./firebase.js";
 const $ = id => document.getElementById(id);
 const info = t => $("pesan").textContent = t;
 
@@ -61,17 +71,46 @@ $("file").onchange = async e => {
   } catch (err) { info("Gagal: " + err.message); }
 };
 
-$("buat").onclick = async () => {
-  const token = $("token").value.trim().toUpperCase(), mapel = $("mapel").value.trim();
-  if (!/^[A-Z0-9-]{4,}$/.test(token) || !mapel) return info("Isi mapel dan token (huruf, angka, strip).");
+window.tampilNotif = (ikon, t) => alert(ikon + " " + t);
+
+async function simpanUjianDocx(meta, soalJson, kunciJson) {
+  const token = "TK-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+  const soal = JSON.parse(soalJson).soal, hit = { PG: 0, PGK: 0, BS: 0, MJ: 0 };
+  soal.forEach(q => hit[q.tipe]++);
+  // Firestore membatasi 1 MB per dokumen, jadi soal dipotong-potong
+  const bagian = soalJson.match(/[\s\S]{1,300000}/g);
+  for (let i = 0; i < bagian.length; i++) await setDoc(doc(db, "soal", token + "_" + i), { isi: bagian[i] });
+  await setDoc(doc(db, "kunci", token), { isi: kunciJson });
+  await setDoc(doc(db, "ujian", token), { mapel: meta.mapel, kelas: meta.kelas, durasi: meta.durasi,
+    mulai: Timestamp.fromDate(new Date(meta.tglMulai)), selesai: Timestamp.fromDate(new Date(meta.tglSelesai)),
+    jumlah: soal.length, pgk: hit.PGK, bs: hit.BS, mj: hit.MJ, bagian: bagian.length });
+  return { status: "success", token, jumlah: soal.length };
+}
+const runner = (ok, err) => ({
+  withSuccessHandler: f => runner(f, err), withFailureHandler: f => runner(ok, f),
+  simpanUjianDocx: (...x) => simpanUjianDocx(...x).then(ok).catch(err)
+});
+window.google = { script: { get run() { return runner(); } } };
+
+$("hasil").onclick = async () => {
   try {
-    await setDoc(doc(db, "ujian", token), {
-      mapel, durasi: 90,
-      mulai: Timestamp.fromMillis(Date.now() - 60000),
-      selesai: Timestamp.fromMillis(Date.now() + 3 * 3600000)
+    const token = $("htoken").value.trim().toUpperCase();
+    const k = await getDoc(doc(db, "kunci", token));
+    if (!k.exists()) return info("Token tidak ditemukan.");
+    const kunci = JSON.parse(k.data().isi);
+    const q = await getDocs(query(collection(db, "peserta"), where("token", "==", token)));
+    const sel = v => '"' + String(v).replace(/"/g, '""') + '"';
+    let csv = "\uFEFFNIS,Nama,Kelas,Status,Poin,Maks,Nilai,Pelanggaran\n";
+    q.forEach(d => {
+      const p = d.data(), h = _hitungSkorDocx(kunci, p.jawaban || []);
+      csv += [p.nis, p.nama, p.kelas, p.status, h.poin, h.maks, (h.maks ? h.poin / h.maks * 100 : 0).toFixed(2), p.pelanggaran].map(sel).join(",") + "\n";
     });
-    info("Ujian dibuat. Token: " + token);
-  } catch (err) { info("Gagal: " + err.message); }
+    const l = document.createElement("a");
+    l.href = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+    l.download = "Nilai_" + token + ".csv";
+    l.click();
+    info(q.size + " peserta diunduh.");
+  } catch (e) { info("Gagal: " + e.message); }
 };
 </script>
 </body>
