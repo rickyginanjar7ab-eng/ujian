@@ -4,10 +4,12 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/12.0.0/firebase
 
 // GANTI blok ini dengan firebaseConfig milik Anda (Langkah 2)
 const firebaseConfig = {
-  apiKey: "ISI",
-  authDomain: "ISI",
-  projectId: "ISI",
-  appId: "ISI"
+  apiKey: "AIzaSyCM1bMC98ku12m0Xpsg6grVodcb8x2ZvNU",
+  authDomain: "ujian-56126.firebaseapp.com",
+  projectId: "ujian-56126",
+  storageBucket: "ujian-56126.firebasestorage.app",
+  messagingSenderId: "790876832137",
+  appId: "1:790876832137:web:557012c468926dc3ce2158"
 };
 
 const app = initializeApp(firebaseConfig);
