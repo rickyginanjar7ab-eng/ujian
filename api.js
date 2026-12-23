@@ -1,5 +1,5 @@
 // Pengganti google.script.run: tampilan lama tetap, datanya dari Firestore
-import { auth, db, signInAnonymously, doc, getDoc, setDoc, updateDoc, serverTimestamp } from "./firebase.js";
+import { auth, db, signInAnonymously, doc, getDoc, setDoc, updateDoc, serverTimestamp, onSnapshot } from "./firebase.js";
 
 import guru, { _hitungSkorDocx } from "./guru.js";
 
@@ -50,6 +50,8 @@ const api = {
   },
   async ambilSoalUjian(nis, token) {
     await auth.authStateReady();
+    // Pantau perintah "Keluarkan" dari pengawas
+    onSnapshot(doc(db, "peserta", token + "_" + nis), s => { if (s.data()?.usir) window.usirSiswa(); });
     const n = (await getDoc(doc(db, "ujian", token))).data().bagian;
     const isi = await Promise.all([...Array(n).keys()].map(i => getDoc(doc(db, "soal", token + "_" + i))));
     return { status: "success", data: isi.map(d => d.data().isi).join("") };
@@ -57,7 +59,7 @@ const api = {
   simpanDraft: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran }),
   catatLog: (nama, kelas, id, event) => simpan({ event }),
   keluarkanSiswa: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran,
-    status: "dikeluarkan", event: "DIKELUARKAN (keluar tab)" }),
+    status: "dikeluarkan", event: p.event || "DIKELUARKAN (keluar tab)" }),
   async submitJawaban(p) {
     await simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran, status: "selesai", event: "SUBMIT" });
     try {

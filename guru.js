@@ -159,7 +159,7 @@ export default {
   },
   async resetStatusLogin(nis) {
     const l = (await semua("peserta")).filter(p => p.nis === nis && p.status !== "selesai");
-    await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { uid: "", status: "ujian", event: "DIRESET" }));
+    await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { uid: "", status: "ujian", usir: false, event: "DIRESET" }));
     return ok({ msg: "Reset berhasil, siswa bisa login ulang." });
   },
   async hapusSemuaLog() {
@@ -171,6 +171,12 @@ export default {
     await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
     return ok({ msg: l.length + " log dihapus. Siswa yang belum selesai pada ujian berjalan tetap tampil." });
   },
+  async keluarkanOlehGuru(id) {
+    await updateDoc(doc(db, "peserta", id), { usir: true, event: "DIKELUARKAN oleh pengawas" });
+    return ok();
+  },
+  async editSiswa(d) { await updateDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); return ok(); },
+  async hapusSatuSiswa(nis) { await deleteDoc(doc(db, "siswa", nis)); return ok(); },
   async getHasilLengkap() {
     const ujian = await rowsUjian(), kunci = Object.fromEntries((await semua("kunci")).map(k => [k.id, JSON.parse(k.isi)]));
     const hasil = (await semua("peserta")).filter(p => p.status === "selesai" && kunci[p.token]).map(p => {
