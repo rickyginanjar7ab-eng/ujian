@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guru - ASAS</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container py-4" style="max-width:520px">
+  <div id="login">
+    <h5 class="fw-bold">Login Guru</h5>
+    <input id="email" type="email" class="form-control mb-2" placeholder="Email">
+    <input id="pw" type="password" class="form-control mb-2" placeholder="Password">
+    <button id="masuk" class="btn btn-warning w-100">Masuk</button>
+  </div>
+  <div id="panel" class="d-none">
+    <h6 class="fw-bold">1. Upload data siswa (CSV: NIS, Nama, Kelas)</h6>
+    <input id="file" type="file" accept=".csv" class="form-control mb-4">
+    <h6 class="fw-bold">2. Buat ujian uji coba (berlaku 3 jam)</h6>
+    <input id="mapel" class="form-control mb-2" placeholder="Mata pelajaran">
+    <input id="token" class="form-control mb-2" placeholder="Token, mis. TK-COBA01">
+    <button id="buat" class="btn btn-danger w-100">Buat ujian</button>
+  </div>
+  <div id="pesan" class="alert alert-info mt-3">Silakan login.</div>
+</div>
+<script type="module">
+import { auth, db, signInWithEmailAndPassword, doc, getDoc, setDoc, writeBatch, Timestamp } from "./firebase.js";
+const $ = id => document.getElementById(id);
+const info = t => $("pesan").textContent = t;
+
+$("masuk").onclick = async () => {
+  try {
+    const { user } = await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pw").value);
+    const a = await getDoc(doc(db, "admins", user.uid));
+    if (!a.exists()) return info("Akun ini belum terdaftar di koleksi admins.");
+    $("login").classList.add("d-none");
+    $("panel").classList.remove("d-none");
+    info("Login berhasil.");
+  } catch (e) { info("Gagal login: " + e.message); }
+};
+
+// Pembaca CSV: menangani koma di dalam tanda kutip
+const pecah = (baris, pemisah) =>
+  baris.split(new RegExp(pemisah + '(?=(?:[^"]*"[^"]*")*[^"]*$)'))
+       .map(x => x.trim().replace(/^"|"$/g, "").replace(/""/g, '"'));
+
+$("file").onchange = async e => {
+  try {
+    const teks = (await e.target.files[0].text()).replace(/^\uFEFF/, "");
+    const semua = teks.split(/\r?\n/).filter(b => b.trim());
+    const pemisah = semua[0].includes(";") ? ";" : ",";
+    const data = semua.slice(1).map(b => pecah(b, pemisah)).filter(k => /^\d+$/.test(k[0]) && k[1] && k[2]);
+    for (let i = 0; i < data.length; i += 400) {
+      const batch = writeBatch(db);
+      data.slice(i, i + 400).forEach(([nis, nama, kelas]) => batch.set(doc(db, "siswa", nis), { nama, kelas }));
+      await batch.commit();
+      info(`Mengupload ${Math.min(i + 400, data.length)} / ${data.length}`);
+    }
+    info(`Selesai: ${data.length} siswa tersimpan, ${semua.length - 1 - data.length} baris dilewati.`);
+  } catch (err) { info("Gagal: " + err.message); }
+};
+
+$("buat").onclick = async () => {
+  const token = $("token").value.trim().toUpperCase(), mapel = $("mapel").value.trim();
+  if (!/^[A-Z0-9-]{4,}$/.test(token) || !mapel) return info("Isi mapel dan token (huruf, angka, strip).");
+  try {
+    await setDoc(doc(db, "ujian", token), {
+      mapel, durasi: 90,
+      mulai: Timestamp.fromMillis(Date.now() - 60000),
+      selesai: Timestamp.fromMillis(Date.now() + 3 * 3600000)
+    });
+    info("Ujian dibuat. Token: " + token);
+  } catch (err) { info("Gagal: " + err.message); }
+};
+</script>
+</body>
+</html>
