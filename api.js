@@ -29,8 +29,9 @@ const api = {
       return gagal("Anda tidak terdaftar pada sesi yang sedang berlangsung.");
     ref = doc(db, "peserta", token + "_" + nis);
     let draft = null;
+    let idDraf = token + "_" + nis + "_" + crypto.randomUUID();
     try {
-      await setDoc(ref, { uid: user.uid, nis, token, nama: s.nama, kelas: s.kelas,
+      await setDoc(ref, { draf: idDraf, uid: user.uid, nis, token, nama: s.nama, kelas: s.kelas,
         status: "ujian", jawaban: [], pelanggaran: 0, waktu: serverTimestamp() });
     } catch (e) {
       if (e.code !== "permission-denied") throw e;
@@ -39,11 +40,15 @@ const api = {
       if (!lama || lama.data().status !== "ujian" || lama.data().uid !== "")
         return gagal("Anda sudah login atau selesai. Hubungi pengawas untuk reset.");
       await updateDoc(ref, { uid: user.uid });
-      const d = lama.data(), jawaban = { 0: "" };
+      const p = lama.data();
+      idDraf = p.draf || "";
+      const simpanan = idDraf ? (await getDoc(doc(db, "draf", idDraf))).data() : null;
+      const d = { ...p, ...simpanan }, jawaban = { 0: "" };
       (d.jawaban || []).forEach((j, i) => { if (j && j !== "-") jawaban[i + 1] = j; });
       const sisa = u.durasi * 60 - Math.floor((Date.now() - d.waktu.toMillis()) / 1000);
       draft = { jawaban, pelanggaran: d.pelanggaran, sisaDetik: Math.max(1, sisa) };
     }
+    sessionStorage.setItem("idDraf", idDraf);
     return { status: "success", siswa: { nis, nama: s.nama, kelas: s.kelas }, draft,
       ujian: { id: token, mapel: u.mapel, link: "", durasi: u.durasi,
                jumlah: u.jumlah, pgk: u.pgk, bs: u.bs, mj: u.mj, mode: "DOCX" } };
@@ -56,10 +61,16 @@ const api = {
     const isi = await Promise.all([...Array(n).keys()].map(i => getDoc(doc(db, "soal", token + "_" + i))));
     return { status: "success", data: isi.map(d => d.data().isi).join("") };
   },
-  simpanDraft: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran }),
+  simpanDraft: p => {
+    const isi = { jawaban: p.jawaban, pelanggaran: p.pelanggaran }, id = sessionStorage.getItem("idDraf");
+    return id ? setDoc(doc(db, "draf", id), isi) : simpan(isi);
+  },
   catatLog: (nama, kelas, id, event) => simpan({ event }),
-  keluarkanSiswa: p => simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran,
-    status: "dikeluarkan", event: p.event || "DIKELUARKAN (keluar tab)" }),
+  async keluarkanSiswa(p) {
+    await api.simpanDraft(p);
+    await simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran,
+      status: "dikeluarkan", event: p.event || "DIKELUARKAN (keluar tab)" });
+  },
   async submitJawaban(p) {
     await simpan({ jawaban: p.jawaban, pelanggaran: p.pelanggaran, status: "selesai", event: "SUBMIT" });
     try {

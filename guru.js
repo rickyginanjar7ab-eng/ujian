@@ -158,16 +158,19 @@ export default {
       [iso(p.waktu), p.nama, p.kelas, p.token, p.event || "LOGIN", p.nis, p.status === "selesai" ? "SELESAI" : "SEDANG UJIAN", p.id])];
   },
   async resetStatusLogin(nis) {
-    const l = (await semua("peserta")).filter(p => p.nis === nis && p.status !== "selesai");
+    await pantauPeserta();
+    const l = peserta.filter(p => p.nis === nis && p.status !== "selesai");
     await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { uid: "", status: "ujian", usir: false, event: "DIRESET" }));
     return ok({ msg: "Reset berhasil, siswa bisa login ulang." });
   },
   async hapusSemuaLog() {
-    await banyak(await bolehHapus(await semua("peserta")), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
+    await pantauPeserta();
+    await banyak(await bolehHapus(peserta.filter(p => p.sembunyi !== tanda(p))), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
     return "Log dibersihkan. Hasil ujian tetap tersimpan.";
   },
   async hapusLogPilihan(ids) {
-    const l = await bolehHapus((await semua("peserta")).filter(p => ids.includes(p.id)));
+    await pantauPeserta();
+    const l = await bolehHapus(peserta.filter(p => ids.includes(p.id)));
     await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
     return ok({ msg: l.length + " log dihapus. Siswa yang belum selesai pada ujian berjalan tetap tampil." });
   },
