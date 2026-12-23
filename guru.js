@@ -44,6 +44,10 @@ function _tipeDariKunci(k) {
 
 
 const tanda = p => [p.status, p.event, p.pelanggaran].join("|");
+const bolehHapus = async l => {
+  const jalan = (await semua("ujian")).filter(u => u.selesai.toDate() > new Date()).map(u => u.id);
+  return l.filter(p => p.status === "selesai" || !jalan.includes(p.token));
+};
 const ok = (x = {}) => ({ status: "success", ...x }), no = msg => ({ status: "error", msg });
 const semua = async n => (await getDocs(collection(db, n))).docs.map(d => ({ id: d.id, ...d.data() }));
 const banyak = async (list, f) => { for (let i = 0; i < list.length; i += 400) { const b = writeBatch(db); list.slice(i, i + 400).forEach(x => f(b, x)); await b.commit(); } };
@@ -159,13 +163,13 @@ export default {
     return ok({ msg: "Reset berhasil, siswa bisa login ulang." });
   },
   async hapusSemuaLog() {
-    await banyak(await semua("peserta"), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
+    await banyak(await bolehHapus(await semua("peserta")), (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
     return "Log dibersihkan. Hasil ujian tetap tersimpan.";
   },
   async hapusLogPilihan(ids) {
-    const l = (await semua("peserta")).filter(p => ids.includes(p.id));
+    const l = await bolehHapus((await semua("peserta")).filter(p => ids.includes(p.id)));
     await banyak(l, (b, p) => b.update(doc(db, "peserta", p.id), { sembunyi: tanda(p) }));
-    return ok({ msg: l.length + " log dihapus. Hasil ujian tetap tersimpan." });
+    return ok({ msg: l.length + " log dihapus. Siswa yang belum selesai pada ujian berjalan tetap tampil." });
   },
   async getHasilLengkap() {
     const ujian = await rowsUjian(), kunci = Object.fromEntries((await semua("kunci")).map(k => [k.id, JSON.parse(k.isi)]));

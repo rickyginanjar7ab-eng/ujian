@@ -35,8 +35,10 @@ const api = {
     } catch (e) {
       if (e.code !== "permission-denied") throw e;
       const lama = await getDoc(ref).catch(() => null);
-      if (!lama || lama.data().status !== "ujian") return gagal("Anda sudah login/selesai. Hubungi pengawas.");
-      if (lama.data().uid === "") await updateDoc(ref, { uid: user.uid });
+      // uid kosong = sudah di-reset guru; selain itu ditolak, di perangkat mana pun
+      if (!lama || lama.data().status !== "ujian" || lama.data().uid !== "")
+        return gagal("Anda sudah login atau selesai. Hubungi pengawas untuk reset.");
+      await updateDoc(ref, { uid: user.uid });
       const d = lama.data(), jawaban = { 0: "" };
       (d.jawaban || []).forEach((j, i) => { if (j && j !== "-") jawaban[i + 1] = j; });
       const sisa = u.durasi * 60 - Math.floor((Date.now() - d.waktu.toMillis()) / 1000);
