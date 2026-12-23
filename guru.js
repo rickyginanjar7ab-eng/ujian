@@ -1,5 +1,5 @@
 // Fungsi Mode Guru: bentuk datanya sama dengan Code.gs lama
-import { auth as authSiswa, getAuth, getFirestore, signInWithEmailAndPassword, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, onSnapshot, writeBatch, Timestamp } from "./firebase.js";
+import { auth as authSiswa, getAuth, getFirestore, signInWithEmailAndPassword, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, onSnapshot, query, where, writeBatch, Timestamp } from "./firebase.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 // Login guru dipisah dari login siswa agar tidak saling menimpa
 const appGuru = initializeApp(authSiswa.app.options, "guru");
@@ -70,10 +70,24 @@ async function rowsUjian() {
 }
 const rowsSiswa = async () => [["NIS","Nama","Kelas"], ...(await semua("siswa")).map(s => [s.id, s.nama, s.kelas]).sort((a, b) => (a[2] + a[1]).localeCompare(b[2] + b[1]))];
 
-// Log realtime: hanya dokumen yang berubah yang dihitung sebagai baca
-let pantau, peserta = [];
-const pantauPeserta = () => pantau ||= new Promise((res, rej) => onSnapshot(collection(db, "peserta"), q => { peserta = q.docs.map(d => ({ id: d.id, ...d.data() })); res(); setTimeout(() => window.muatLogTabel(), 0); },
-  e => { pantau = null; rej(e); }));
+// Log realtime: hanya kelas dan tanggal yang dipilih
+let kunciPantau, pantau, stop, lepas, peserta = [];
+function pantauPeserta() {
+  const k = document.getElementById("log-kelas").value, t = document.getElementById("log-tgl").value;
+  const kunci = k && t ? t + "|" + k : "";
+  if (pantau && kunci === kunciPantau) return pantau;
+  stop?.(); lepas?.(); stop = null; peserta = []; kunciPantau = kunci;
+  if (!kunci) return pantau = Promise.resolve();
+  const saring = k === "*" ? where("hari", "==", t) : where("hk", "==", kunci);
+  return pantau = new Promise((res, rej) => {
+    lepas = res;
+    stop = onSnapshot(query(collection(db, "peserta"), saring),
+      q => { peserta = q.docs.map(d => ({ id: d.id, ...d.data() })); res(); setTimeout(() => window.muatLogTabel(), 0); },
+      e => { pantau = null; rej(e); });
+  });
+}
+// Daftar kelas disimpan dalam 1 dokumen supaya tidak membaca semua siswa
+const lupaKelas = () => deleteDoc(doc(db, "pengaturan", "kelas"));
 
 async function ubahSesi(id, f) {
   const token = id.split("|")[0], u = await ambil("ujian", token);
@@ -178,9 +192,16 @@ export default {
     await updateDoc(doc(db, "peserta", id), { usir: true, event: "DIKELUARKAN oleh pengawas" });
     return ok();
   },
-  async editSiswa(d) { await updateDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); return ok(); },
-  async hapusSatuSiswa(nis) { await deleteDoc(doc(db, "siswa", nis)); return ok(); },
+  async editSiswa(d) { await updateDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); await lupaKelas(); return ok(); },
+  async hapusSatuSiswa(nis) { await deleteDoc(doc(db, "siswa", nis)); await lupaKelas(); return ok(); },
   async simpanPengaturan(p) { await setDoc(doc(db, "pengaturan", "umum"), p, { merge: true }); return ok(); },
+  async daftarKelas() {
+    const ada = await ambil("pengaturan", "kelas");
+    if (ada) return ada.daftar;
+    const daftar = [...new Set((await semua("siswa")).map(x => x.kelas))].sort();
+    await setDoc(doc(db, "pengaturan", "kelas"), { daftar });
+    return daftar;
+  },
   async getHasilLengkap() {
     const ujian = await rowsUjian(), kunci = Object.fromEntries((await semua("kunci")).map(k => [k.id, JSON.parse(k.isi)]));
     const hasil = (await semua("peserta")).filter(p => p.status === "selesai" && kunci[p.token]).map(p => {
@@ -198,15 +219,17 @@ export default {
   getDataSiswa: rowsSiswa,
   async tambahSiswa(d) {
     if (await ambil("siswa", d.nis)) return no("NIS sudah terdaftar!");
-    await setDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); return ok();
+    await setDoc(doc(db, "siswa", d.nis), { nama: d.nama, kelas: d.kelas }); await lupaKelas(); return ok();
   },
   async uploadBulkSiswa(l) {
     await banyak(l, (b, s) => b.set(doc(db, "siswa", s.nis), { nama: s.nama, kelas: s.kelas }));
+    await lupaKelas();
     return ok({ msg: l.length + " siswa disimpan." });
   },
   async hapusSiswaKelas(k) {
     const l = (await semua("siswa")).filter(s => !k || s.kelas === k);
     await banyak(l, (b, s) => b.delete(doc(db, "siswa", s.id)));
+    await lupaKelas();
     return ok({ msg: l.length + " siswa dihapus." });
   },
   async getDaftarUjianAnalisis() {

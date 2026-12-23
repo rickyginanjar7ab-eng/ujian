@@ -30,8 +30,9 @@ const api = {
     ref = doc(db, "peserta", token + "_" + nis);
     let draft = null;
     let idDraf = token + "_" + nis + "_" + crypto.randomUUID();
+    const hari = new Date().toLocaleDateString("en-CA");
     try {
-      await setDoc(ref, { draf: idDraf, uid: user.uid, nis, token, nama: s.nama, kelas: s.kelas,
+      await setDoc(ref, { hari, hk: hari + "|" + s.kelas, draf: idDraf, uid: user.uid, nis, token, nama: s.nama, kelas: s.kelas,
         status: "ujian", jawaban: [], pelanggaran: 0, waktu: serverTimestamp() });
     } catch (e) {
       if (e.code !== "permission-denied") throw e;

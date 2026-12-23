@@ -514,8 +514,10 @@
           style="width:200px;" placeholder="🔍 Cari nama / NIS..."
           oninput="renderLogTabel()">
         <select id="log-kelas" class="form-select form-select-sm" style="width:auto;" onchange="gantiKelasLog()">
-          <option value="">Semua Kelas</option>
+          <option value="">-- Pilih Kelas --</option>
+          <option value="*">Semua Kelas</option>
         </select>
+        <input type="date" id="log-tgl" class="form-control form-control-sm" style="width:auto;" onchange="gantiKelasLog()">
         <button onclick="hapusLogTerpilih()" class="btn btn-sm btn-outline-danger fw-bold">☑ Hapus Terpilih</button>
         <button onclick="muatLogTabel()" class="btn btn-sm btn-info text-white">🔄 Refresh</button>
         <button onclick="doHapusLog()" class="btn btn-sm btn-danger">🗑️ Hapus Semua Log</button>
@@ -2037,7 +2039,7 @@ function validasiKunciUjian() {
 
     if (!data || data.length < 2) {
       document.getElementById('tabel-log-admin').innerHTML =
-        "<tr><td colspan='7' class='text-center text-muted'>Belum ada aktivitas login</td></tr>";
+        "<tr><td colspan='7' class='text-center text-muted'>Belum ada aktivitas. Pilih kelas dan tanggal.</td></tr>";
       document.getElementById('badge-aktif').innerText   = '0 Sedang Ujian';
       document.getElementById('badge-selesai').innerText = '0 Selesai';
       return;
@@ -2054,7 +2056,7 @@ function validasiKunciUjian() {
 
     // ★ Ambil nilai search dan sort
     const cari     = (document.getElementById('log-cari')?.value || '').toLowerCase().trim();
-    const kelasLog = document.getElementById('log-kelas').value;
+    const kelasLog = document.getElementById('log-kelas').value.replace('*', '');
 
     let rows = data.slice(1);
 
@@ -3113,7 +3115,7 @@ function lgCek(data) {
     });
   }
   _lgPrev = now;
-  const k = document.getElementById('log-kelas').value;
+  const k = document.getElementById('log-kelas').value.replace('*', '');
   const tampil = baru.filter(n => !k || n.kelas === k);
   if (tampil.length) lgPeringatan(tampil);
 }
@@ -3222,18 +3224,22 @@ function buangSiswa(btn) {
 
 // Filter kelas dan hapus log terpilih
 const _logPilih = new Set();
-function gantiKelasLog() { _logPilih.clear(); document.getElementById('log-semua').checked = false; lgTutupBanner(); renderLogTabel(); }
+function gantiKelasLog() { _logPilih.clear(); document.getElementById('log-semua').checked = false; lgTutupBanner(); _lgPrev = null; localStorage.setItem('kelasLog', document.getElementById('log-kelas').value); muatLogTabel(); }
 function pilihSemuaLog(v) {
   document.querySelectorAll('.log-cb').forEach(c => { c.checked = v; v ? _logPilih.add(c.value) : _logPilih.delete(c.value); });
 }
 function isiKelasLog() {
   const sel = document.getElementById('log-kelas');
-  if (sel.options.length > 1) return;
-  google.script.run.withSuccessHandler(d => {
-    if (sel.options.length > 1) return;
-    [...new Set(d.slice(1).map(r => String(r[2])))].sort().forEach(k => sel.add(new Option(k, k)));
-  }).getDataSiswa();
+  if (sel.options.length > 2) return;
+  google.script.run.withSuccessHandler(daftar => {
+    if (sel.options.length > 2) return;
+    daftar.forEach(k => sel.add(new Option(k, k)));
+    sel.value = localStorage.getItem('kelasLog') || '';
+    if (sel.selectedIndex < 0) sel.value = '';
+    muatLogTabel();
+  }).daftarKelas();
 }
+document.getElementById('log-tgl').value = new Date().toLocaleDateString('en-CA');
 const _tabLog = window.switchTab;
 window.switchTab = function (m) { _tabLog(m); if (m === 'log') isiKelasLog(); };
 function hapusLogTerpilih() {
